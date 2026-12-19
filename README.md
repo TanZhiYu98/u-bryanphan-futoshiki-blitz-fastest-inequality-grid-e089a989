@@ -38,7 +38,7 @@ Net CPU = run CPU minus a do-nothing Python run, median of 9 runs, summed over 1
 
 Ratio main/refmimic: 0.110. All outputs matched the oracle solutions.
 
-Variant comparison (5-9 runs, same files; the three close variants differ by under 3%, within noise):
+Variant comparison (5-9 runs, same files; the three close variants differ by under 3% in the nine-run comparison, within noise; the five-run spread exceeded 3%):
 
 | variant | aggregate net CPU (5 runs / 9 runs) |
 |---|---|
