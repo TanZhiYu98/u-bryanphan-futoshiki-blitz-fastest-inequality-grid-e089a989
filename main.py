@@ -4,6 +4,7 @@ import gc
 
 HIDDEN_SINGLES = True
 PROBE_ROOT = False
+DEGREE = False
 
 POP = [bin(m).count("1") for m in range(256)]
 VAL = {1 << k: k + 1 for k in range(8)}
@@ -105,13 +106,27 @@ def solve(dom, queue, ctx):
         return None
     best = -1
     bc = 9
-    for i in range(len(dom)):
-        c = POP[dom[i]]
-        if 1 < c < bc:
-            best = i
-            bc = c
-            if c == 2:
-                break
+    if DEGREE:
+        bdeg = -1
+        for i in range(len(dom)):
+            c = POP[dom[i]]
+            if 1 < c <= bc:
+                deg = 0
+                for p in peers[i]:
+                    if dom[p] & (dom[p] - 1):
+                        deg += 1
+                if c < bc or deg > bdeg:
+                    best = i
+                    bc = c
+                    bdeg = deg
+    else:
+        for i in range(len(dom)):
+            c = POP[dom[i]]
+            if 1 < c < bc:
+                best = i
+                bc = c
+                if c == 2:
+                    break
     if best < 0:
         return dom
     d = dom[best]
@@ -143,7 +158,28 @@ def solve_puzzle(n, grid, ineqs):
         ll[b].append(a)
     gt = [tuple(x) for x in gl]
     lt = [tuple(x) for x in ll]
-    return solve(dom, list(range(nn)), (peers, gt, lt, units, full))
+    ctx = (peers, gt, lt, units, full)
+    if PROBE_ROOT:
+        if not propagate(dom, list(range(nn)), peers, gt, lt, units, full):
+            return None
+        again = True
+        while again:
+            again = False
+            for i in range(nn):
+                d = dom[i]
+                while d & (d - 1):
+                    b = d & -d
+                    d ^= b
+                    child = dom[:]
+                    child[i] = b
+                    if not propagate(child, [i], peers, gt, lt, units, full):
+                        dom[i] ^= b
+                        if not propagate(dom, [i], peers, gt, lt, units, full):
+                            return None
+                        again = True
+                        d = dom[i]
+        return solve(dom, [], ctx)
+    return solve(dom, list(range(nn)), ctx)
 
 
 def parse(data):
