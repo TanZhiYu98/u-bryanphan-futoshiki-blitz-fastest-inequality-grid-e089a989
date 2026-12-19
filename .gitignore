@@ -1,0 +1,4 @@
+bench/data/
+bench/out/
+work/
+__pycache__/
