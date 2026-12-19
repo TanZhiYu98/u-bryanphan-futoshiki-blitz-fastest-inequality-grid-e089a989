@@ -2,10 +2,6 @@ import sys
 import os
 import gc
 
-HIDDEN_SINGLES = True
-PROBE_ROOT = False
-DEGREE = False
-
 POP = [bin(m).count("1") for m in range(256)]
 VAL = {1 << k: k + 1 for k in range(8)}
 ABOVE_MIN = [0] * 256
@@ -15,118 +11,76 @@ for _m in range(1, 256):
     BELOW_MAX[_m] = (1 << (_m.bit_length() - 1)) - 1
 STR = [str(v) for v in range(9)]
 
-_TABLES = {}
+_PEERS = {}
 
 
-def tables(n):
-    t = _TABLES.get(n)
+def peers_for(n):
+    t = _PEERS.get(n)
     if t is None:
-        peers = []
+        t = []
         for i in range(n * n):
             r, c = divmod(i, n)
-            peers.append(
+            t.append(
                 tuple([r * n + k for k in range(n) if k != c]
                       + [k * n + c for k in range(n) if k != r])
             )
-        units = [tuple(range(r * n, r * n + n)) for r in range(n)]
-        units += [tuple(range(c, n * n, n)) for c in range(n)]
-        t = (tuple(peers), tuple(units), (1 << n) - 1)
-        _TABLES[n] = t
+        t = tuple(t)
+        _PEERS[n] = t
     return t
 
 
-def propagate(dom, queue, peers, gt, lt, units, full):
+def propagate(dom, queue, peers, gt, lt):
     pop = queue.pop
     push = queue.append
-    while True:
-        while queue:
-            i = pop()
-            d = dom[i]
-            if d & (d - 1) == 0:
-                for p in peers[i]:
-                    e = dom[p]
-                    if e & d:
-                        e ^= d
-                        if not e:
-                            return False
-                        dom[p] = e
-                        push(p)
-            g = gt[i]
-            if g:
-                keep = ABOVE_MIN[d]
-                for j in g:
-                    e = dom[j]
-                    ne = e & keep
-                    if ne != e:
-                        if not ne:
-                            return False
-                        dom[j] = ne
-                        push(j)
-            g = lt[i]
-            if g:
-                keep = BELOW_MAX[d]
-                for j in g:
-                    e = dom[j]
-                    ne = e & keep
-                    if ne != e:
-                        if not ne:
-                            return False
-                        dom[j] = ne
-                        push(j)
-        if not HIDDEN_SINGLES:
-            return True
-        changed = False
-        for unit in units:
-            once = 0
-            twice = 0
-            for c in unit:
-                d = dom[c]
-                twice |= once & d
-                once |= d
-            if once != full:
-                return False
-            only = once & ~twice
-            while only:
-                b = only & -only
-                only ^= b
-                for c in unit:
-                    if dom[c] & b:
-                        if dom[c] != b:
-                            dom[c] = b
-                            push(c)
-                            changed = True
-                        break
-        if not changed:
-            return True
+    while queue:
+        i = pop()
+        d = dom[i]
+        if d & (d - 1) == 0:
+            for p in peers[i]:
+                e = dom[p]
+                if e & d:
+                    e ^= d
+                    if not e:
+                        return False
+                    dom[p] = e
+                    push(p)
+        g = gt[i]
+        if g:
+            keep = ABOVE_MIN[d]
+            for j in g:
+                e = dom[j]
+                ne = e & keep
+                if ne != e:
+                    if not ne:
+                        return False
+                    dom[j] = ne
+                    push(j)
+        g = lt[i]
+        if g:
+            keep = BELOW_MAX[d]
+            for j in g:
+                e = dom[j]
+                ne = e & keep
+                if ne != e:
+                    if not ne:
+                        return False
+                    dom[j] = ne
+                    push(j)
+    return True
 
 
-def solve(dom, queue, ctx):
-    peers, gt, lt, units, full = ctx
-    if not propagate(dom, queue, peers, gt, lt, units, full):
+def solve(dom, queue, peers, gt, lt):
+    if not propagate(dom, queue, peers, gt, lt):
         return None
     best = -1
     bc = 9
-    if DEGREE:
-        bdeg = -1
-        for i in range(len(dom)):
-            c = POP[dom[i]]
-            if 1 < c <= bc:
-                deg = 0
-                for p in peers[i]:
-                    if dom[p] & (dom[p] - 1):
-                        deg += 1
-                if c < bc or deg > bdeg:
-                    best = i
-                    bc = c
-                    bdeg = deg
-    else:
-        for i in range(len(dom)):
-            c = POP[dom[i]]
-            if 1 < c < bc:
-                best = i
-                bc = c
-                if c == 2:
-                    break
+    for i in range(len(dom)):
+        c = POP[dom[i]]
+        if 1 < c < bc:
+            best = i
+            bc = c
+            if c == 2:
+                break
     if best < 0:
         return dom
     d = dom[best]
@@ -135,15 +89,15 @@ def solve(dom, queue, ctx):
         d ^= b
         child = dom[:]
         child[best] = b
-        r = solve(child, [best], ctx)
+        r = solve(child, [best], peers, gt, lt)
         if r:
             return r
     return None
 
 
 def solve_puzzle(n, grid, ineqs):
-    peers, units, full = tables(n)
     nn = n * n
+    full = (1 << n) - 1
     dom = [full] * nn
     for i in range(nn):
         v = grid[i]
@@ -158,28 +112,7 @@ def solve_puzzle(n, grid, ineqs):
         ll[b].append(a)
     gt = [tuple(x) for x in gl]
     lt = [tuple(x) for x in ll]
-    ctx = (peers, gt, lt, units, full)
-    if PROBE_ROOT:
-        if not propagate(dom, list(range(nn)), peers, gt, lt, units, full):
-            return None
-        again = True
-        while again:
-            again = False
-            for i in range(nn):
-                d = dom[i]
-                while d & (d - 1):
-                    b = d & -d
-                    d ^= b
-                    child = dom[:]
-                    child[i] = b
-                    if not propagate(child, [i], peers, gt, lt, units, full):
-                        dom[i] ^= b
-                        if not propagate(dom, [i], peers, gt, lt, units, full):
-                            return None
-                        again = True
-                        d = dom[i]
-        return solve(dom, [], ctx)
-    return solve(dom, list(range(nn)), ctx)
+    return solve(dom, list(range(nn)), peers_for(n), gt, lt)
 
 
 def parse(data):

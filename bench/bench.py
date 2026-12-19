@@ -36,7 +36,11 @@ def make_variant(label, src_path):
     with open(src_path, "r") as fh:
         text = fh.read()
     for old, new in VARIANTS[label]:
-        assert old in text, old
+        if old not in text:
+            raise SystemExit(
+                "variant switches were removed from main.py when A was chosen; "
+                "run variants B-D against commit 'test: seeded generator...' via --src"
+            )
         text = text.replace(old, new)
     os.makedirs(VAR_DIR, exist_ok=True)
     path = os.path.join(VAR_DIR, "main" + label + ".py")
